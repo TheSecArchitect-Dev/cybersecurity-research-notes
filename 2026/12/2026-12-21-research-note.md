@@ -41,3 +41,54 @@ The flaw is a textbook mismatch between **browser-era CSRF/DNS-rebinding defense
         │  Uses stored org CircleCI Personal API Token
         ▼
 [CircleCI API / CI/CD Pipeline] ──► Pipeline YAML execution, secrets & OIDC exposure
+
+3. Blast Radius & Impact
+If the MCP server is reachable across a developer LAN, shared Kubernetes namespace, VPC subnet, or misconfigured ingress:
+
+Unauthenticated CI/CD Tool Execution: Attackers can call exposed MCP tools without presenting credentials.
+
+Arbitrary Code Execution in CI: Submitting or triggering pipeline YAML runs attacker-controlled code inside CI runners.
+
+Secret & Identity Theft: Access to CI environment variables, deployment credentials, and cloud OIDC federated identities attached to pipelines.
+
+Supply-Chain Pivot: Compromised pipelines can poison build artifacts, container images, or production deployments downstream.
+
+4. Verification & Exposure Check (Defensive)
+Run these checks only against your own internal infrastructure to confirm whether an instance is exposed:
+
+Check Package Version:
+Verify deployed @circleci/mcp-server-circleci instances are upgraded to 0.19.2 or later.
+
+Audit Runtime Configuration:
+Confirm whether REQUIRE_REQUEST_TOKEN=false is set and inspect which interface the process is listening on (ss -tulpn or lsof -i -P -n).
+
+Check Network Reachability:
+From a separate host in the same subnet/namespace (not localhost), test whether the /mcp port accepts TCP connections. If it accepts connections on a non-loopback interface without TLS and mutual authentication, treat it as exposed.
+
+5. Remediation & Defensive Priorities
+Upgrade immediately to @circleci/mcp-server-circleci 0.19.2.
+
+Bind to Loopback by Default: Configure remote MCP transports to bind to 127.0.0.1 unless TLS and strong caller authentication sit directly in front of the service.
+
+Eliminate Shared-Token Mode Where Possible: Require per-caller credentials (REQUIRE_REQUEST_TOKEN=true) with narrow least-privilege scopes and short token lifetimes.
+
+Enforce Network Segmentation: Restrict ingress to /mcp using host firewalls, security groups, Kubernetes NetworkPolicy, or Zero Trust proxies.
+
+Post-Exposure Incident Response: If an instance was reachable on 0.0.0.0 in shared-token mode:
+
+Review CircleCI pipeline execution history for unauthorized triggers or modified YAML.
+
+Rotate the CircleCI Personal API Token and any CI secrets accessible to affected projects.
+
+Audit cloud IAM / OIDC trust policies and recent federated sessions.
+
+6. Architectural Takeaway
+A Host header is not an identity. localhost is not a trust boundary.
+Treat remote MCP servers like privileged CI/CD control planes—not local browser widgets.
+
+7. Sources & References
+CircleCI Security Advisory (GHSA-xv5j-cwgj-22r4): https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-xv5j-cwgj-22r4
+
+NVD Entry (CVE-2026-95858): https://nvd.nist.gov/vuln/detail/CVE-2026-95858
+
+#MCPSecurity #AISecurity #DevSecOps #CloudSecurity
